@@ -1,0 +1,97 @@
+name: Telegram Release Broadcast
+
+on:
+  workflow_call:
+    inputs:
+      repo_slug:
+        required: true
+        type: string
+      tag_name:
+        required: true
+        type: string
+      release_url:
+        required: true
+        type: string
+      apk_summary:
+        required: false
+        type: string
+        default: ""
+      topic_id:
+        required: false
+        type: string
+        default: "3"
+    secrets:
+      TG_BOT_TOKEN:
+        required: true
+      TG_CHAT_ID:
+        required: true
+      TG_OWNER_CHAT_ID:
+        required: false
+
+jobs:
+  broadcast:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Post release to Telegram topic with General and Owner DM fallback
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_OWNER_CHAT_ID: ${{ secrets.TG_OWNER_CHAT_ID }}
+          REPO_SLUG: ${{ inputs.repo_slug }}
+          TAG_NAME: ${{ inputs.tag_name }}
+          RELEASE_URL: ${{ inputs.release_url }}
+          APK_SUMMARY: ${{ inputs.apk_summary }}
+          TOPIC_ID: ${{ inputs.topic_id }}
+        shell: python
+        run: |
+          import json, os, urllib.error, urllib.parse, urllib.request
+
+          tok = os.environ.get("TG_BOT_TOKEN", "").strip()
+          chat = os.environ.get("TG_CHAT_ID", "").strip()
+          owner = os.environ.get("TG_OWNER_CHAT_ID", "").strip()
+          topic = os.environ.get("TOPIC_ID", "3").strip()
+          if not tok or not chat:
+              print("SKIP: missing TG_BOT_TOKEN or TG_CHAT_ID")
+              raise SystemExit(0)
+
+          lines = [
+              f"New FOSSRevive Release: {os.environ['REPO_SLUG']} {os.environ['TAG_NAME']}",
+              f"Release: {os.environ['RELEASE_URL']}",
+          ]
+          summary = os.environ.get("APK_SUMMARY", "").strip()
+          if summary:
+              lines.append("")
+              lines.append(summary)
+          lines.append("")
+          lines.append("All releases: https://github.com/fossrevive")
+          text = "\n".join(lines)[:3900]
+
+          def post(cid, tid=None):
+              payload = {"chat_id": cid, "text": text, "disable_web_page_preview": "true"}
+              if tid:
+                  payload["message_thread_id"] = tid
+              data = urllib.parse.urlencode(payload).encode("utf-8")
+              req = urllib.request.Request(
+                  f"https://api.telegram.org/bot{tok}/sendMessage",
+                  data=data,
+                  headers={"Content-Type": "application/x-www-form-urlencoded"},
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as r:
+                      obj = json.loads(r.read().decode("utf-8", errors="replace"))
+                      return bool(obj.get("ok")), str(r.getcode())
+              except urllib.error.HTTPError as e:
+                  return False, f"http_{e.code}:{e.read().decode('utf-8', errors='replace')[:180]}"
+              except Exception as exc:
+                  return False, repr(exc)[:180]
+
+          ok, detail = post(chat, topic if topic else None)
+          print(f"TOPIC_ATTEMPT({chat}/{topic}): ok={ok} detail={detail}")
+          if not ok and topic:
+              ok, detail = post(chat, None)
+              print(f"GENERAL_FALLBACK({chat}): ok={ok} detail={detail}")
+          if not ok and owner:
+              ok, detail = post(owner, None)
+              print(f"OWNER_DM_FALLBACK: ok={ok} detail={detail}")
