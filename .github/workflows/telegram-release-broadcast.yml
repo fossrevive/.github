@@ -10,9 +10,6 @@ on:
         required: true
         type: string
       release_url:
-        required: true
-        type: string
-      apk_summary:
         required: false
         type: string
         default: ""
@@ -20,6 +17,10 @@ on:
         required: false
         type: string
         default: "3"
+      upload_apks:
+        required: false
+        type: boolean
+        default: false
     secrets:
       TG_BOT_TOKEN:
         required: true
@@ -33,42 +34,88 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - name: Post release to Telegram topic with General and Owner DM fallback
+      - name: Post release links (HTML pipe-separated ABIs) to Telegram topic with fallbacks
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           TG_OWNER_CHAT_ID: ${{ secrets.TG_OWNER_CHAT_ID }}
           REPO_SLUG: ${{ inputs.repo_slug }}
           TAG_NAME: ${{ inputs.tag_name }}
           RELEASE_URL: ${{ inputs.release_url }}
-          APK_SUMMARY: ${{ inputs.apk_summary }}
           TOPIC_ID: ${{ inputs.topic_id }}
         shell: python
         run: |
-          import json, os, urllib.error, urllib.parse, urllib.request
+          import html, json, os, re, urllib.error, urllib.parse, urllib.request
 
           tok = os.environ.get("TG_BOT_TOKEN", "").strip()
           chat = os.environ.get("TG_CHAT_ID", "").strip()
           owner = os.environ.get("TG_OWNER_CHAT_ID", "").strip()
           topic = os.environ.get("TOPIC_ID", "3").strip()
+          slug = os.environ["REPO_SLUG"].strip()
+          tag = os.environ["TAG_NAME"].strip()
+          gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
           if not tok or not chat:
               print("SKIP: missing TG_BOT_TOKEN or TG_CHAT_ID")
               raise SystemExit(0)
 
+          ABI_ORDER = {"arm64-v8a": 0, "armeabi-v7a": 1, "universal": 2, "x86_64": 3, "x86": 4}
+
+          def extract_abi(fname, total):
+              low = fname.lower()
+              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "universal"):
+                  if abi in low:
+                      return abi
+              if re.search(r"(?:^|[-_.])x86(?:[-_.]|\.apk$)", low):
+                  return "x86"
+              return "universal" if total == 1 else (fname[:-4].split("-")[-1] or "apk")
+
+          rel_url = os.environ.get("RELEASE_URL", "").strip() or f"https://github.com/{slug}/releases/tag/{tag}"
+          apk_assets = []
+          try:
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{slug}/releases/tags/{urllib.parse.quote(tag)}",
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "User-Agent": "fossrevive-tg-broadcast",
+                      **({"Authorization": "Bearer " + gh_tok} if gh_tok else {}),
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=25) as resp:
+                  rel = json.loads(resp.read().decode("utf-8", errors="replace"))
+                  rel_url = rel.get("html_url") or rel_url
+                  for a in (rel.get("assets") or []):
+                      nm = str(a.get("name") or "")
+                      dl = str(a.get("browser_download_url") or "")
+                      if nm.lower().endswith(".apk") and dl:
+                          apk_assets.append((nm, dl))
+          except Exception as exc:
+              print(f"WARN: release asset fetch failed: {exc!r}")
+
+          labeled = [(extract_abi(nm, len(apk_assets)), dl, nm) for nm, dl in apk_assets]
+          labeled.sort(key=lambda t: (ABI_ORDER.get(t[0], 50), t[0], t[2]))
+          pipe_links = " | ".join(
+              f'<a href="{html.escape(dl, quote=True)}">{html.escape(lbl)}</a>'
+              for lbl, dl, _ in labeled
+          )
+
           lines = [
-              f"New FOSSRevive Release: {os.environ['REPO_SLUG']} {os.environ['TAG_NAME']}",
-              f"Release: {os.environ['RELEASE_URL']}",
+              f'<b>{html.escape(slug)}</b> (<code>{html.escape(tag)}</code>)',
+              pipe_links if pipe_links else f'<a href="{html.escape(rel_url, quote=True)}">View Release</a>',
+              "",
+              f'<a href="{html.escape(rel_url, quote=True)}">Release Notes</a> | '
+              f'<a href="https://github.com/fossrevive">Release Hub</a> | '
+              f'<a href="https://raw.githubusercontent.com/fossrevive/.github/main/fossrevive-obtainium.json">Obtainium</a>',
           ]
-          summary = os.environ.get("APK_SUMMARY", "").strip()
-          if summary:
-              lines.append("")
-              lines.append(summary)
-          lines.append("")
-          lines.append("All releases: https://github.com/fossrevive")
           text = "\n".join(lines)[:3900]
 
           def post(cid, tid=None):
-              payload = {"chat_id": cid, "text": text, "disable_web_page_preview": "true"}
+              payload = {
+                  "chat_id": cid,
+                  "text": text,
+                  "parse_mode": "HTML",
+                  "disable_web_page_preview": "true",
+              }
               if tid:
                   payload["message_thread_id"] = tid
               data = urllib.parse.urlencode(payload).encode("utf-8")
