@@ -21,6 +21,10 @@ on:
         required: false
         type: boolean
         default: false
+      silent_mode:
+        required: false
+        type: string
+        default: "auto"
     secrets:
       TG_BOT_TOKEN:
         required: true
@@ -36,7 +40,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Post release links (HTML pipe-separated ABIs) to Telegram topic with fallbacks
+      - name: Post release links (silent until stable v1.0+ non-prerelease)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
@@ -46,6 +50,7 @@ jobs:
           TAG_NAME: ${{ inputs.tag_name }}
           RELEASE_URL: ${{ inputs.release_url }}
           TOPIC_ID: ${{ inputs.topic_id }}
+          SILENT_MODE: ${{ inputs.silent_mode }}
         shell: python
         run: |
           import html, json, os, re, urllib.error, urllib.parse, urllib.request
@@ -57,6 +62,7 @@ jobs:
           slug = os.environ["REPO_SLUG"].strip()
           tag = os.environ["TAG_NAME"].strip()
           gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
+          silent_mode = os.environ.get("SILENT_MODE", "auto").strip().lower()
 
           if chat.startswith("https://t.me/"):
               chat = "@" + chat.removeprefix("https://t.me/").strip("/").split("/")[0]
@@ -64,14 +70,9 @@ jobs:
               print("SKIP: missing TG_BOT_TOKEN or TG_CHAT_ID")
               raise SystemExit(0)
 
-          try:
-              with urllib.request.urlopen(f"https://api.telegram.org/bot{tok}/getMe", timeout=15) as mr:
-                  me = json.loads(mr.read().decode("utf-8", errors="replace"))
-                  print(f"BOT_USERNAME=@{(me.get('result') or {}).get('username')}")
-          except Exception as exc:
-              print(f"WARN_GETME: {exc!r}")
-
           ABI_ORDER = {"arm64-v8a": 0, "armeabi-v7a": 1, "universal": 2, "x86_64": 3, "x86": 4}
+          STABLE_SEMVER_RE = re.compile(r"^v([1-9]\d*)\.\d+\.\d+$")
+          PRERELEASE_HINT_RE = re.compile(r"(?:^dev[-.]|[-.](?:dev|alpha|beta|rc)(?:[.-]|\d|$))", re.IGNORECASE)
 
           def extract_abi(fname, total):
               low = fname.lower()
@@ -84,6 +85,7 @@ jobs:
 
           rel_url = os.environ.get("RELEASE_URL", "").strip() or f"https://github.com/{slug}/releases/tag/{tag}"
           apk_assets = []
+          gh_prerelease = None
           try:
               req = urllib.request.Request(
                   f"https://api.github.com/repos/{slug}/releases/tags/{urllib.parse.quote(tag)}",
@@ -96,6 +98,7 @@ jobs:
               with urllib.request.urlopen(req, timeout=25) as resp:
                   rel = json.loads(resp.read().decode("utf-8", errors="replace"))
                   rel_url = rel.get("html_url") or rel_url
+                  gh_prerelease = rel.get("prerelease")
                   for a in (rel.get("assets") or []):
                       nm = str(a.get("name") or "")
                       dl = str(a.get("browser_download_url") or "")
@@ -103,6 +106,19 @@ jobs:
                           apk_assets.append((nm, dl))
           except Exception as exc:
               print(f"WARN: release asset fetch failed: {exc!r}")
+
+          is_stable = (
+              gh_prerelease is False
+              and bool(STABLE_SEMVER_RE.match(tag))
+              and not bool(PRERELEASE_HINT_RE.search(tag))
+          )
+          if silent_mode == "true":
+              is_silent = True
+          elif silent_mode == "false":
+              is_silent = False
+          else:
+              is_silent = not is_stable
+          print(f"RELEASE_POLICY: tag={tag} gh_prerelease={gh_prerelease} is_stable={is_stable} silent={is_silent}")
 
           labeled = [(extract_abi(nm, len(apk_assets)), dl, nm) for nm, dl in apk_assets]
           labeled.sort(key=lambda t: (ABI_ORDER.get(t[0], 50), t[0], t[2]))
@@ -116,8 +132,9 @@ jobs:
               pipe_links if pipe_links else f'<a href="{html.escape(rel_url, quote=True)}">View Release</a>',
               "",
               f'<a href="{html.escape(rel_url, quote=True)}">Release Notes</a> | '
-              f'<a href="https://github.com/fossrevive">Release Hub</a> | '
-              f'<a href="https://raw.githubusercontent.com/fossrevive/.github/main/fossrevive-obtainium.json">Obtainium</a>',
+              f'<a href="https://fossrevive.github.io/fdroid-repo/">F-Droid</a> | '
+              f'<a href="https://fossrevive.github.io/fdroid-repo/#obtainium">Obtainium</a> | '
+              f'<a href="https://github.com/fossrevive">Hub</a>',
           ]
           text = "\n".join(lines)[:3900]
 
@@ -127,6 +144,7 @@ jobs:
                   "text": text,
                   "parse_mode": "HTML",
                   "disable_web_page_preview": "true",
+                  "disable_notification": "true" if is_silent else "false",
               }
               if tid:
                   payload["message_thread_id"] = tid
@@ -147,10 +165,10 @@ jobs:
                   return False, repr(exc)[:180]
 
           ok, detail = post(chat, topic if topic else None)
-          print(f"TOPIC_ATTEMPT(topic={topic}): ok={ok} detail={detail}")
+          print(f"TOPIC_ATTEMPT(topic={topic}, silent={is_silent}): ok={ok} detail={detail}")
           if not ok and topic:
               ok, detail = post(chat, None)
-              print(f"GENERAL_FALLBACK: ok={ok} detail={detail}")
+              print(f"GENERAL_FALLBACK(silent={is_silent}): ok={ok} detail={detail}")
           if not ok and owner:
               ok, detail = post(owner, None)
-              print(f"OWNER_DM_FALLBACK: ok={ok} detail={detail}")
+              print(f"OWNER_DM_FALLBACK(silent={is_silent}): ok={ok} detail={detail}")
