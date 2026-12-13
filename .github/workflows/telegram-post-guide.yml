@@ -15,6 +15,10 @@ on:
         required: false
         type: string
         default: ""
+      silent:
+        required: false
+        type: boolean
+        default: true
     secrets:
       TG_BOT_TOKEN:
         required: true
@@ -29,7 +33,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Post all-collapsible HTML guide to topic 3 and auto-pin via releases bot
+      - name: Post all-collapsible HTML guide silently to topic 3 and auto-pin
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
@@ -37,6 +41,7 @@ jobs:
           TOPIC_ID: ${{ inputs.topic_id }}
           PIN_MESSAGE: ${{ inputs.pin_message }}
           DELETE_MESSAGE_ID: ${{ inputs.delete_message_id }}
+          SILENT: ${{ inputs.silent }}
         shell: python
         run: |
           import base64, json, os, sys, urllib.error, urllib.parse, urllib.request
@@ -47,6 +52,7 @@ jobs:
           topic = os.environ.get("TOPIC_ID", "3").strip()
           pin_flag = os.environ.get("PIN_MESSAGE", "true").strip().lower() == "true"
           del_mid = os.environ.get("DELETE_MESSAGE_ID", "").strip()
+          is_silent = os.environ.get("SILENT", "true").strip().lower() != "false"
 
           if chat.startswith("https://t.me/"):
               chat = "@" + chat.removeprefix("https://t.me/").strip("/").split("/")[0]
@@ -72,13 +78,13 @@ jobs:
                   return False, {}, repr(exc)[:220]
 
           ok_me, me_obj, _ = tg_api("getMe")
-          print(f"BOT_USERNAME=@{((me_obj.get('result') or {}).get('username') or 'unknown')}")
+          print(f"BOT_USERNAME=@{((me_obj.get('result') or {}).get('username') or 'unknown')} SILENT={is_silent}")
 
           if del_mid.isdigit():
               ok_del, _, det_del = tg_api("deleteMessage", {"chat_id": chat, "message_id": del_mid})
               print(f"GUIDE_DELETE_OLD(id={del_mid}): ok={ok_del} detail={det_del}")
 
-          guide_html = base64.b64decode("PGI+8J+TjCBGT1NTUmV2aXZlIOKAlCBSZWxlYXNlcywgVmVyc2lvbnMgJmFtcDsgRG93bmxvYWRzIEd1aWRlPC9iPgo8aT5PZmZsaW5lLWZpcnN0LCB6ZXJvLXRlbGVtZXRyeSBBbmRyb2lkIGVjb3N5c3RlbSDCtyBUYXAgYW55IGJsb2NrIHRvIGV4cGFuZDwvaT4KCjxiPjEuIFJlbGVhc2UgVHJhY2tzIOKAlCBXaGljaCBWZXJzaW9uIElzIEdvb2QgZm9yIFdob20/PC9iPiAoUmVjb21tZW5kZWQgT3JkZXIpCjxibG9ja3F1b3RlIGV4cGFuZGFibGU+4oCiIDxiPlN0YWJsZSAoPGNvZGU+djEuMCs8L2NvZGU+KSDigJQgR28tdG8gZm9yIGFsbCB1c2VycyAoVXBjb21pbmcg4oCUIG5vdCB5ZXQgcmVsZWFzZWQpPC9iPgogIFByb2R1Y3Rpb24taGFyZGVuZWQgYnVpbGRzIGZvciBldmVyeW9uZSBvbmNlIEJldGEgUUEgJmFtcDsgcmVwcm9kdWNpYmxlIGJ1aWxkcyBmaW5pc2guCuKAoiA8Yj5CZXRhICg8Y29kZT52MC4yLngtYmV0YTwvY29kZT4pIOKAlCBFYXJseSB0ZXN0ZXJzIChtb3JlIHN0YWJsZSB0aGFuIERldiwgbm90IGZvciBhbGwgdXNlcnMpPC9iPgogIEJlc3QgdHJhY2sgYXZhaWxhYmxlIHRvZGF5IGZvciB0ZXN0aW5nIDxiPk1hZGh1bWFuZ2FsPC9iPi4gUGVyc2lzdGVudCBCZXRhIGtleSA9IGluLXBsYWNlIHVwZGF0ZXMuCuKAoiA8Yj5EZXYgKDxjb2RlPnYwLjEueC1kZXY8L2NvZGU+KSDigJQgQmxlZWRpbmctZWRnZSB0ZXN0ZXJzICZhbXA7IG1vZHVsYXIgcGx1Z2luczwvYj4KICBSb2xsaW5nIGNvbXBhbmlvbiBidWlsZHMgKDxjb2RlPm1hZGh1LXFyPC9jb2RlPiwgPGNvZGU+bWFkaHUtc3R0PC9jb2RlPiwgPGNvZGU+bWFkaHUtdG9nZ2xlczwvY29kZT4sIDxjb2RlPm1hZGh1LWFzc2lzdGFudDwvY29kZT4sIDxjb2RlPm1hZGh1LWRiLXZpZXdlcjwvY29kZT4pLgrigKIgPGI+U2lkZS1ieS1zaWRlIHRpcDo8L2I+IFRyYWNrcyB1c2Ugc2VwYXJhdGUgc3VmZml4ZXMgKDxjb2RlPi5iZXRhPC9jb2RlPiAvIDxjb2RlPi5kZXY8L2NvZGU+KSBhbmQgY29leGlzdCBjbGVhbmx5LiBVcGRhdGUgd2l0aGluIHRoZSBzYW1lIHRyYWNrIHRvIGtlZXAgZGF0YS48L2Jsb2NrcXVvdGU+Cgo8Yj4yLiBXaGljaCBBcmNoaXRlY3R1cmUgKEFCSSkgdG8gRG93bmxvYWQ/PC9iPiAoUmVjb21tZW5kZWQgT3JkZXIpCjxibG9ja3F1b3RlIGV4cGFuZGFibGU+4oCiIDxiPjxjb2RlPmFybTY0LXY4YTwvY29kZT4g4oCUIFBpY2sgZmlyc3QgKDk1JSsgb2YgcGhvbmVzKTwvYj4KICBNb2Rlcm4gNjQtYml0IEFuZHJvaWQgcGhvbmVzICgyMDE4KykuIFNtYWxsZXN0IHNpemUgJmFtcDsgZmFzdGVzdCBzdGFydHVwLgrigKIgPGI+PGNvZGU+dW5pdmVyc2FsPC9jb2RlPiDigJQgUGljayBpZiB1bnN1cmU8L2I+CiAgQWxsIEFCSXMgaW4gb25lIGxhcmdlciBBUEsuIFVzZSBpZiA8Y29kZT5hcm02NC12OGE8L2NvZGU+IGZhaWxzIHRvIGluc3RhbGwuCuKAoiA8Yj48Y29kZT5hcm1lYWJpLXY3YTwvY29kZT4g4oCUIE9sZGVyIDMyLWJpdCBwaG9uZXM8L2I+CiAgRm9yIGxlZ2FjeSAzMi1iaXQgZGV2aWNlcyBvciAzMi1iaXQgT0VNIGJ1aWxkcy4K4oCiIDxiPjxjb2RlPng4Nl82NDwvY29kZT4gLyA8Y29kZT54ODY8L2NvZGU+IOKAlCBFbXVsYXRvcnMgJmFtcDsgQ2hyb21lYm9va3Mgb25seTwvYj4KICBGb3IgV2F5ZHJvaWQsIEFuZHJvaWQgZW11bGF0b3JzICZhbXA7IEludGVsL0FNRCB0YWJsZXRzIChub3QgcGhvbmVzKS48L2Jsb2NrcXVvdGU+Cgo8Yj4zLiBBdXRvLVVwZGF0ZXMgKEYtRHJvaWQgUmVwbyAmYW1wOyBPYnRhaW5pdW0pPC9iPgo8YmxvY2txdW90ZSBleHBhbmRhYmxlPuKAoiA8Yj5GLURyb2lkIC8gTmVvIFN0b3JlIC8gRHJvaWQtaWZ5ICgxLVRhcCBBZGQgUGFnZSk6PC9iPgogIE9wZW4gPGEgaHJlZj0iaHR0cHM6Ly9mb3NzcmV2aXZlLmdpdGh1Yi5pby9mZHJvaWQtcmVwby8iPmZvc3NyZXZpdmUuZ2l0aHViLmlvL2Zkcm9pZC1yZXBvPC9hPiBhbmQgdGFwIDxiPkFkZCB0byBGLURyb2lkPC9iPiAob3Igc2NhbiBRUikgZm9yIGFsbCA2IGFwcHMuCuKAoiA8Yj5PYnRhaW5pdW0gKDEtVGFwIEdpdEh1YiBSZWxlYXNlcyk6PC9iPgogIEltcG9ydCA8YSBocmVmPSJodHRwczovL3Jhdy5naXRodWJ1c2VyY29udGVudC5jb20vZm9zc3Jldml2ZS8uZ2l0aHViL21haW4vZm9zc3Jldml2ZS1vYnRhaW5pdW0uanNvbiI+Zm9zc3Jldml2ZS1vYnRhaW5pdW0uanNvbjwvYT4gaW4gT2J0YWluaXVtIOKGkiA8aT5JbXBvcnQvRXhwb3J0PC9pPiDihpIgPGk+T2J0YWluaXVtIEltcG9ydDwvaT4uCuKAoiA8Yj5DaGVja3N1bXM6PC9iPiBFdmVyeSBHaXRIdWIgcmVsZWFzZSBpbmNsdWRlcyA8Y29kZT5TSEEyNTZTVU1TLnR4dDwvY29kZT4uPC9ibG9ja3F1b3RlPgoKPGI+NC4gQWxsIDYgQXBwcyAmYW1wOyBOYW1pbmcgQ29udmVudGlvbnM8L2I+CjxibG9ja3F1b3RlIGV4cGFuZGFibGU+4oCiIDxiPk9yZyAmYW1wOyBQYWNrYWdlIElEczo8L2I+IDxjb2RlPmdpdGh1Yi5jb20vZm9zc3Jldml2ZTwvY29kZT4gwrcgPGNvZGU+aW8uZ2l0aHViLmZvc3NyZXZpdmUuJmx0O2FwcCZndDs8L2NvZGU+CuKAoiA8Yj5Db3JlIOKAlCBNYWRodW1hbmdhbDwvYj4gKDxjb2RlPm1hZGh1bWFuZ2FsPC9jb2RlPik6IE9mZmxpbmUgQUkgYXNzaXN0YW50IChPQ1IsIFFSLCB2b2ljZSwgcGx1Z2lucykK4oCiIDxiPkNvbXBhbmlvbnMgKDxjb2RlPm1hZGh1LSo8L2NvZGU+KTo8L2I+CiAgLSA8Yj5NYWRodSBRUjwvYj4gKDxjb2RlPm1hZGh1LXFyPC9jb2RlPik6IE9uLXNjcmVlbiBVUEkvUVIgc2Nhbm5lciAoemVybyBOZXQvQ2FtZXJhKQogIC0gPGI+TWFkaHUgU1RUPC9iPiAoPGNvZGU+bWFkaHUtc3R0PC9jb2RlPik6IFNoYXJlZCBvZmZsaW5lIFNoZXJwYS1PTk5YIHZvaWNlIGVuZ2luZQogIC0gPGI+TWFkaHUgVG9nZ2xlczwvYj4gKDxjb2RlPm1hZGh1LXRvZ2dsZXM8L2NvZGU+KTogQ3VzdG9tIFF1aWNrIFNldHRpbmdzIHRvZ2dsZXMKICAtIDxiPk1hZGh1IEFzc2lzdGFudDwvYj4gKDxjb2RlPm1hZGh1LWFzc2lzdGFudDwvY29kZT4pOiBNb2R1bGFyIHBsdWdpbi1ob3N0IHNoZWxsCiAgLSA8Yj5NYWRodSBEQiBWaWV3ZXI8L2I+ICg8Y29kZT5tYWRodS1kYi12aWV3ZXI8L2NvZGU+KTogT2ZmbGluZSBTUUxpdGUvUm9vbSBpbnNwZWN0b3IKICAtIDxiPk1hZGh1IENvbnRyYWN0PC9iPiAoPGNvZGU+bWFkaHUtY29udHJhY3Q8L2NvZGU+KTogU2hhcmVkIElQQyBsaWJyYXJ5IChubyBBUEspCuKAoiA8Yj5BUEtzOjwvYj4gQmV0YSA8Y29kZT5NYWRodW1hbmdhbC1CZXRhLSZsdDt2ZXImZ3Q7LSZsdDthYmkmZ3Q7LmFwazwvY29kZT4gwrcgRGV2IDxjb2RlPiZsdDtyZXBvJmd0Oy12MC4xLjAtZGV2LSZsdDtzaGE3Jmd0Oy5hcGs8L2NvZGU+PC9ibG9ja3F1b3RlPgoKPGEgaHJlZj0iaHR0cHM6Ly9mb3NzcmV2aXZlLmdpdGh1Yi5pby9mZHJvaWQtcmVwby8iPkYtRHJvaWQgUmVwbzwvYT4gfCA8YSBocmVmPSJodHRwczovL3Jhdy5naXRodWJ1c2VyY29udGVudC5jb20vZm9zc3Jldml2ZS8uZ2l0aHViL21haW4vZm9zc3Jldml2ZS1vYnRhaW5pdW0uanNvbiI+T2J0YWluaXVtPC9hPiB8IDxhIGhyZWY9Imh0dHBzOi8vZ2l0aHViLmNvbS9mb3NzcmV2aXZlIj5SZWxlYXNlIEh1YjwvYT4gfCA8Y29kZT5mb3NzcmV2aXZlQHByb3Rvbi5tZTwvY29kZT4=").decode("utf-8")
+          guide_html = base64.b64decode("PGI+8J+TjCBGT1NTUmV2aXZlIOKAlCBSZWxlYXNlcywgVmVyc2lvbnMgJmFtcDsgRG93bmxvYWRzIEd1aWRlPC9iPgo8aT5PZmZsaW5lLWZpcnN0LCB6ZXJvLXRlbGVtZXRyeSBBbmRyb2lkIGVjb3N5c3RlbSDCtyBUYXAgYW55IGJsb2NrIHRvIGV4cGFuZDwvaT4KCjxiPjEuIFJlbGVhc2UgVHJhY2tzIOKAlCBXaGljaCBWZXJzaW9uIElzIEdvb2QgZm9yIFdob20/PC9iPiAoUmVjb21tZW5kZWQgT3JkZXIpCjxibG9ja3F1b3RlIGV4cGFuZGFibGU+4oCiIDxiPlN0YWJsZSAoPGNvZGU+djEuMCs8L2NvZGU+KSDigJQgR28tdG8gZm9yIGFsbCB1c2VycyAoVXBjb21pbmcg4oCUIG5vdCB5ZXQgcmVsZWFzZWQpPC9iPgogIFByb2R1Y3Rpb24taGFyZGVuZWQgYnVpbGRzIGZvciBldmVyeW9uZSBvbmNlIEJldGEgUUEgJmFtcDsgcmVwcm9kdWNpYmxlIGJ1aWxkcyBmaW5pc2guCuKAoiA8Yj5CZXRhICg8Y29kZT52MC4yLngtYmV0YTwvY29kZT4pIOKAlCBFYXJseSB0ZXN0ZXJzIChtb3JlIHN0YWJsZSB0aGFuIERldiwgbm90IGZvciBhbGwgdXNlcnMpPC9iPgogIEJlc3QgdHJhY2sgYXZhaWxhYmxlIHRvZGF5IGZvciB0ZXN0aW5nIDxiPk1hZGh1bWFuZ2FsPC9iPi4gUGVyc2lzdGVudCBCZXRhIGtleSA9IGluLXBsYWNlIHVwZGF0ZXMuCuKAoiA8Yj5EZXYgKDxjb2RlPnYwLjEueC1kZXY8L2NvZGU+KSDigJQgQmxlZWRpbmctZWRnZSB0ZXN0ZXJzICZhbXA7IG1vZHVsYXIgcGx1Z2luczwvYj4KICBSb2xsaW5nIGNvbXBhbmlvbiBidWlsZHMgKDxjb2RlPm1hZGh1LXFyPC9jb2RlPiwgPGNvZGU+bWFkaHUtc3R0PC9jb2RlPiwgPGNvZGU+bWFkaHUtdG9nZ2xlczwvY29kZT4sIDxjb2RlPm1hZGh1LWFzc2lzdGFudDwvY29kZT4sIDxjb2RlPm1hZGh1LWRiLXZpZXdlcjwvY29kZT4pLgrigKIgPGI+U2lkZS1ieS1zaWRlIHRpcDo8L2I+IFRyYWNrcyB1c2Ugc2VwYXJhdGUgc3VmZml4ZXMgKDxjb2RlPi5iZXRhPC9jb2RlPiAvIDxjb2RlPi5kZXY8L2NvZGU+KSBhbmQgY29leGlzdCBjbGVhbmx5LiBVcGRhdGUgd2l0aGluIHRoZSBzYW1lIHRyYWNrIHRvIGtlZXAgZGF0YS48L2Jsb2NrcXVvdGU+Cgo8Yj4yLiBXaGljaCBBcmNoaXRlY3R1cmUgKEFCSSkgdG8gRG93bmxvYWQ/PC9iPiAoUmVjb21tZW5kZWQgT3JkZXIpCjxibG9ja3F1b3RlIGV4cGFuZGFibGU+4oCiIDxiPjxjb2RlPmFybTY0LXY4YTwvY29kZT4g4oCUIFBpY2sgZmlyc3QgKDk1JSsgb2YgcGhvbmVzKTwvYj4KICBNb2Rlcm4gNjQtYml0IEFuZHJvaWQgcGhvbmVzICgyMDE4KykuIFNtYWxsZXN0IHNpemUgJmFtcDsgZmFzdGVzdCBzdGFydHVwLgrigKIgPGI+PGNvZGU+dW5pdmVyc2FsPC9jb2RlPiDigJQgUGljayBpZiB1bnN1cmU8L2I+CiAgQWxsIEFCSXMgaW4gb25lIGxhcmdlciBBUEsuIFVzZSBpZiA8Y29kZT5hcm02NC12OGE8L2NvZGU+IGZhaWxzIHRvIGluc3RhbGwuCuKAoiA8Yj48Y29kZT5hcm1lYWJpLXY3YTwvY29kZT4g4oCUIE9sZGVyIDMyLWJpdCBwaG9uZXM8L2I+CiAgRm9yIGxlZ2FjeSAzMi1iaXQgZGV2aWNlcyBvciAzMi1iaXQgT0VNIGJ1aWxkcy4K4oCiIDxiPjxjb2RlPng4Nl82NDwvY29kZT4gLyA8Y29kZT54ODY8L2NvZGU+IOKAlCBFbXVsYXRvcnMgJmFtcDsgQ2hyb21lYm9va3Mgb25seTwvYj4KICBGb3IgV2F5ZHJvaWQsIEFuZHJvaWQgZW11bGF0b3JzICZhbXA7IEludGVsL0FNRCB0YWJsZXRzIChub3QgcGhvbmVzKS48L2Jsb2NrcXVvdGU+Cgo8Yj4zLiBBdXRvLVVwZGF0ZXMgKEYtRHJvaWQgUmVwbyAmYW1wOyBPYnRhaW5pdW0gU2V0dXApPC9iPgo8YmxvY2txdW90ZSBleHBhbmRhYmxlPuKAoiA8Yj5GLURyb2lkIC8gTmVvIFN0b3JlIC8gRHJvaWQtaWZ5ICgxLVRhcCBBZGQgUGFnZSk6PC9iPgogIE9wZW4gPGEgaHJlZj0iaHR0cHM6Ly9mb3NzcmV2aXZlLmdpdGh1Yi5pby9mZHJvaWQtcmVwby8iPmZvc3NyZXZpdmUuZ2l0aHViLmlvL2Zkcm9pZC1yZXBvPC9hPiBhbmQgdGFwIDxiPisgQWRkIHRvIEYtRHJvaWQ8L2I+IChvciBzY2FuIFFSKSBmb3IgYWxsIDYgYXBwcy4K4oCiIDxiPk9idGFpbml1bSAoMS1UYXAgU2V0dXAgJmFtcDsgSlNPTiBEb3dubG9hZCBQYWdlKTo8L2I+CiAgT3BlbiA8YSBocmVmPSJodHRwczovL2Zvc3NyZXZpdmUuZ2l0aHViLmlvL2Zkcm9pZC1yZXBvLyNvYnRhaW5pdW0iPk9idGFpbml1bSBTZXR1cCBQYWdlPC9hPiBmb3IgMS10YXAgYXBwIGltcG9ydCwgZGlyZWN0IDxjb2RlPi5qc29uPC9jb2RlPiBkb3dubG9hZCAmYW1wOyBzdGVwLWJ5LXN0ZXAgZ3VpZGUuCuKAoiA8Yj5DaGVja3N1bXM6PC9iPiBFdmVyeSBHaXRIdWIgcmVsZWFzZSBpbmNsdWRlcyA8Y29kZT5TSEEyNTZTVU1TLnR4dDwvY29kZT4uPC9ibG9ja3F1b3RlPgoKPGI+NC4gQWxsIDYgQXBwcyAmYW1wOyBOYW1pbmcgQ29udmVudGlvbnM8L2I+CjxibG9ja3F1b3RlIGV4cGFuZGFibGU+4oCiIDxiPk9yZyAmYW1wOyBQYWNrYWdlIElEczo8L2I+IDxjb2RlPmdpdGh1Yi5jb20vZm9zc3Jldml2ZTwvY29kZT4gwrcgPGNvZGU+aW8uZ2l0aHViLmZvc3NyZXZpdmUuJmx0O2FwcCZndDs8L2NvZGU+CuKAoiA8Yj5Db3JlIOKAlCBNYWRodW1hbmdhbDwvYj4gKDxjb2RlPm1hZGh1bWFuZ2FsPC9jb2RlPik6IE9mZmxpbmUgQUkgYXNzaXN0YW50IChPQ1IsIFFSLCB2b2ljZSwgcGx1Z2lucykK4oCiIDxiPkNvbXBhbmlvbnMgKDxjb2RlPm1hZGh1LSo8L2NvZGU+KTo8L2I+CiAgLSA8Yj5NYWRodSBRUjwvYj4gKDxjb2RlPm1hZGh1LXFyPC9jb2RlPik6IE9uLXNjcmVlbiBVUEkvUVIgc2Nhbm5lciAoemVybyBOZXQvQ2FtZXJhKQogIC0gPGI+TWFkaHUgU1RUPC9iPiAoPGNvZGU+bWFkaHUtc3R0PC9jb2RlPik6IFNoYXJlZCBvZmZsaW5lIFNoZXJwYS1PTk5YIHZvaWNlIGVuZ2luZQogIC0gPGI+TWFkaHUgVG9nZ2xlczwvYj4gKDxjb2RlPm1hZGh1LXRvZ2dsZXM8L2NvZGU+KTogQ3VzdG9tIFF1aWNrIFNldHRpbmdzIHRvZ2dsZXMKICAtIDxiPk1hZGh1IEFzc2lzdGFudDwvYj4gKDxjb2RlPm1hZGh1LWFzc2lzdGFudDwvY29kZT4pOiBNb2R1bGFyIHBsdWdpbi1ob3N0IHNoZWxsCiAgLSA8Yj5NYWRodSBEQiBWaWV3ZXI8L2I+ICg8Y29kZT5tYWRodS1kYi12aWV3ZXI8L2NvZGU+KTogT2ZmbGluZSBTUUxpdGUvUm9vbSBpbnNwZWN0b3IKICAtIDxiPk1hZGh1IENvbnRyYWN0PC9iPiAoPGNvZGU+bWFkaHUtY29udHJhY3Q8L2NvZGU+KTogU2hhcmVkIElQQyBsaWJyYXJ5IChubyBBUEspCuKAoiA8Yj5BUEtzOjwvYj4gQmV0YSA8Y29kZT5NYWRodW1hbmdhbC1CZXRhLSZsdDt2ZXImZ3Q7LSZsdDthYmkmZ3Q7LmFwazwvY29kZT4gwrcgRGV2IDxjb2RlPiZsdDtyZXBvJmd0Oy12MC4xLjAtZGV2LSZsdDtzaGE3Jmd0Oy5hcGs8L2NvZGU+PC9ibG9ja3F1b3RlPgoKPGEgaHJlZj0iaHR0cHM6Ly9mb3NzcmV2aXZlLmdpdGh1Yi5pby9mZHJvaWQtcmVwby8iPkYtRHJvaWQgUmVwbzwvYT4gfCA8YSBocmVmPSJodHRwczovL2Zvc3NyZXZpdmUuZ2l0aHViLmlvL2Zkcm9pZC1yZXBvLyNvYnRhaW5pdW0iPk9idGFpbml1bSBTZXR1cDwvYT4gfCA8YSBocmVmPSJodHRwczovL2dpdGh1Yi5jb20vZm9zc3Jldml2ZSI+UmVsZWFzZSBIdWI8L2E+CjxiPkZlZWRiYWNrOjwvYj4gPGEgaHJlZj0ibWFpbHRvOmZvc3NyZXZpdmVAcHJvdG9uLm1lIj5mb3NzcmV2aXZlQHByb3Rvbi5tZTwvYT4=").decode("utf-8")
 
           def post_guide(cid, tid=None):
               pl = {
@@ -86,6 +92,7 @@ jobs:
                   "text": guide_html,
                   "parse_mode": "HTML",
                   "disable_web_page_preview": "true",
+                  "disable_notification": "true" if is_silent else "false",
               }
               if tid:
                   pl["message_thread_id"] = tid
@@ -93,7 +100,7 @@ jobs:
 
           posted_chat = chat
           ok, obj, detail = post_guide(chat, topic if topic else None)
-          print(f"GUIDE_POST_PRIMARY(topic={topic or 'General'}): ok={ok} detail={detail}")
+          print(f"GUIDE_POST_PRIMARY(topic={topic or 'General'}, silent={is_silent}): ok={ok} detail={detail}")
           if not ok and topic:
               ok, obj, detail = post_guide(chat, None)
               print(f"GUIDE_POST_GENERAL_FALLBACK: ok={ok} detail={detail}")
