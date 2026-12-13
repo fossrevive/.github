@@ -31,6 +31,22 @@
       "name": "Madhu Toggles (Dev)",
       "additionalSettings": "{\"includePrereleases\": true, \"fallbackToOlderReleases\": true}",
       "overrideSource": "GitHub"
+    },
+    {
+      "id": "io.github.fossrevive.assistant",
+      "url": "https://github.com/fossrevive/madhu-assistant",
+      "author": "fossrevive",
+      "name": "Madhu Assistant (Dev)",
+      "additionalSettings": "{\"includePrereleases\": true, \"fallbackToOlderReleases\": true}",
+      "overrideSource": "GitHub"
+    },
+    {
+      "id": "io.github.fossrevive.dbviewer",
+      "url": "https://github.com/fossrevive/madhu-db-viewer",
+      "author": "fossrevive",
+      "name": "Madhu DB Viewer (Dev)",
+      "additionalSettings": "{\"includePrereleases\": true, \"fallbackToOlderReleases\": true}",
+      "overrideSource": "GitHub"
     }
   ]
 }
