@@ -1,0 +1,87 @@
+name: Telegram Post Pinned Guide
+
+on:
+  workflow_call:
+    inputs:
+      topic_id:
+        required: false
+        type: string
+        default: ""
+    secrets:
+      TG_BOT_TOKEN:
+        required: true
+      TG_CHAT_ID:
+        required: true
+      TG_OWNER_CHAT_ID:
+        required: false
+
+jobs:
+  post-guide:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Post formatted HTML guide to Telegram via releases bot
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_OWNER_CHAT_ID: ${{ secrets.TG_OWNER_CHAT_ID }}
+          TOPIC_ID: ${{ inputs.topic_id }}
+        shell: python
+        run: |
+          import base64, json, os, sys, urllib.error, urllib.parse, urllib.request
+
+          tok = os.environ.get("TG_BOT_TOKEN", "").strip()
+          chat = os.environ.get("TG_CHAT_ID", "").strip()
+          owner = os.environ.get("TG_OWNER_CHAT_ID", "").strip()
+          topic = os.environ.get("TOPIC_ID", "").strip()
+
+          if chat.startswith("https://t.me/"):
+              chat = "@" + chat.removeprefix("https://t.me/").strip("/").split("/")[0]
+          if not tok or not chat:
+              print("ERROR: missing TG_BOT_TOKEN or TG_CHAT_ID")
+              sys.exit(1)
+
+          with urllib.request.urlopen(f"https://api.telegram.org/bot{tok}/getMe", timeout=20) as mr:
+              me = json.loads(mr.read().decode("utf-8", errors="replace"))
+              uname = (me.get("result") or {}).get("username")
+              print(f"BOT_USERNAME=@{uname}")
+
+          guide_html = base64.b64decode("PGI+8J+TjCBGT1NTUmV2aXZlIOKAlCBRdWljayBTdGFydCAmYW1wOyBEb3dubG9hZHMgR3VpZGU8L2I+CjxpPk9mZmxpbmUtZmlyc3QsIHplcm8tdGVsZW1ldHJ5IG9wZW4tc291cmNlIEFuZHJvaWQgZWNvc3lzdGVtPC9pPgoKPGI+MS4gV2hpY2ggQXJjaGl0ZWN0dXJlIChBQkkpIHRvIERvd25sb2FkPzwvYj4KPGJsb2NrcXVvdGU+4oCiIDxiPjxjb2RlPmFybTY0LXY4YTwvY29kZT48L2I+IOKAlCA8Yj5TdGFydCBoZXJlLjwvYj4gQmVzdCBmb3IgOTUlKyBvZiBtb2Rlcm4gcGhvbmVzICgyMDE4KywgNjQtYml0KS4gU21hbGxlc3QgJmFtcDsgZmFzdGVzdC4K4oCiIDxiPjxjb2RlPmFybWVhYmktdjdhPC9jb2RlPjwvYj4g4oCUIE9sZGVyIDMyLWJpdCBBbmRyb2lkIHBob25lcy4K4oCiIDxiPjxjb2RlPnVuaXZlcnNhbDwvY29kZT48L2I+IOKAlCBXb3JrcyBvbiBhbGwgcGhvbmVzIChsYXJnZXIgZmlsZSkuIFVzZSBpZiB1bnN1cmUgb3IgaWYgPGNvZGU+YXJtNjQtdjhhPC9jb2RlPiBmYWlscyB0byBpbnN0YWxsLgrigKIgPGI+PGNvZGU+eDg2XzY0PC9jb2RlPiAvIDxjb2RlPng4NjwvY29kZT48L2I+IOKAlCBFbXVsYXRvcnMsIFdheWRyb2lkICZhbXA7IENocm9tZWJvb2tzIG9ubHkuPC9ibG9ja3F1b3RlPgoKPGI+Mi4gUmVsZWFzZSBUcmFja3MgKFdoaWNoIFZlcnNpb24gSXMgV2hhdD8pPC9iPgrigKIgPGI+QmV0YSAoPGNvZGU+djAuMi54LWJldGE8L2NvZGU+KTwvYj4g4oCUIFJlY29tbWVuZGVkIGZvciBkYWlseSB0ZXN0aW5nLiBTaWduZWQgd2l0aCBhIHBlcnNpc3RlbnQgQmV0YSBrZXkgc28gdXBkYXRlcyBpbnN0YWxsIGNsZWFubHkgaW4gcGxhY2UuCuKAoiA8Yj5EZXYgKDxjb2RlPnYwLjEueC1kZXY8L2NvZGU+KTwvYj4g4oCUIFJvbGxpbmcgY29tcGFuaW9uICZhbXA7IGVhcmx5IGJ1aWxkcy4gU2lnbmVkIHdpdGggYSBwZXJzaXN0ZW50IERldiBrZXk7IFVJL0FQSXMgbWF5IHN0aWxsIGV2b2x2ZS4K4oCiIDxiPlN0YWJsZSAoPGNvZGU+djEuMCs8L2NvZGU+KTwvYj4g4oCUIFVwY29taW5nIHByb2R1Y3Rpb24gdHJhY2sgYWZ0ZXIgQmV0YSBRQS4KPGk+VGlwOiBUcmFja3MgdXNlIGRpc3RpbmN0IHBhY2thZ2Ugc3VmZml4ZXMgKDxjb2RlPi5iZXRhPC9jb2RlPiAvIDxjb2RlPi5kZXY8L2NvZGU+KSwgc28geW91IGNhbiBpbnN0YWxsIHRoZW0gc2lkZSBieSBzaWRlLiBVcGRhdGUgd2l0aGluIHRoZSBzYW1lIHRyYWNrIHRvIGtlZXAgYXBwIGRhdGEuPC9pPgoKPGI+My4gQXBwcyAmYW1wOyBOYW1pbmcgQ29udmVudGlvbnM8L2I+CjxibG9ja3F1b3RlIGV4cGFuZGFibGU+PGI+T3JnICZhbXA7IFBhY2thZ2UgSURzOjwvYj4gPGNvZGU+Z2l0aHViLmNvbS9mb3NzcmV2aXZlPC9jb2RlPiDCtyA8Y29kZT5pby5naXRodWIuZm9zc3Jldml2ZS4mbHQ7YXBwJmd0OzwvY29kZT4KCjxiPkNvcmUgQXBwPC9iPgrigKIgPGI+TWFkaHVtYW5nYWw8L2I+ICg8Y29kZT5tYWRodW1hbmdhbDwvY29kZT4pIOKAlCBPZmZsaW5lIEFJIGFzc2lzdGFudCAoT0NSLCBRUiwgbG9jYWwgdm9pY2UsIHBsdWdpbnMpCgo8Yj5Nb2R1bGFyIENvbXBhbmlvbnMgKDxjb2RlPm1hZGh1LSo8L2NvZGU+KTwvYj4K4oCiIDxiPk1hZGh1IFFSPC9iPiAoPGNvZGU+bWFkaHUtcXI8L2NvZGU+KSDigJQgT24tc2NyZWVuIFVQSS9RUiBzY2FubmVyICh6ZXJvIEludGVybmV0L0NhbWVyYSkK4oCiIDxiPk1hZGh1IFNUVDwvYj4gKDxjb2RlPm1hZGh1LXN0dDwvY29kZT4pIOKAlCBTaGFyZWQgb2ZmbGluZSBTaGVycGEtT05OWCB2b2ljZSBlbmdpbmUK4oCiIDxiPk1hZGh1IFRvZ2dsZXM8L2I+ICg8Y29kZT5tYWRodS10b2dnbGVzPC9jb2RlPikg4oCUIEN1c3RvbSBRdWljayBTZXR0aW5ncyB0b2dnbGVzCuKAoiA8Yj5NYWRodSBBc3Npc3RhbnQ8L2I+ICg8Y29kZT5tYWRodS1hc3Npc3RhbnQ8L2NvZGU+KSDigJQgTW9kdWxhciBwbHVnaW4taG9zdCBzaGVsbArigKIgPGI+TWFkaHUgREIgVmlld2VyPC9iPiAoPGNvZGU+bWFkaHUtZGItdmlld2VyPC9jb2RlPikg4oCUIE9mZmxpbmUgU1FMaXRlL1Jvb20gaW5zcGVjdG9yCuKAoiA8Yj5NYWRodSBDb250cmFjdDwvYj4gKDxjb2RlPm1hZGh1LWNvbnRyYWN0PC9jb2RlPikg4oCUIFNoYXJlZCBJUEMgbGlicmFyeSAobm8gQVBLKQoKPGI+QVBLIEZpbGVuYW1lcyAmYW1wOyBWZXJpZmljYXRpb248L2I+CuKAoiBCZXRhOiA8Y29kZT5NYWRodW1hbmdhbC1CZXRhLSZsdDt2ZXImZ3Q7LSZsdDthYmkmZ3Q7LmFwazwvY29kZT4K4oCiIERldjogPGNvZGU+Jmx0O3JlcG8mZ3Q7LXYwLjEuMC1kZXYtJmx0O2NvbW1pdDcmZ3Q7LmFwazwvY29kZT4gKHVuaXZlcnNhbCkK4oCiIEV2ZXJ5IHJlbGVhc2UgaW5jbHVkZXMgPGNvZGU+U0hBMjU2U1VNUy50eHQ8L2NvZGU+PC9ibG9ja3F1b3RlPgoKPGI+NC4gQXV0by1VcGRhdGVzIChPYnRhaW5pdW0g4oCUIDEtVGFwKTwvYj4KMS4gRG93bmxvYWQgPGEgaHJlZj0iaHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL2Zvc3NyZXZpdmUvLmdpdGh1Yi9tYWluL2Zvc3NyZXZpdmUtb2J0YWluaXVtLmpzb24iPmZvc3NyZXZpdmUtb2J0YWluaXVtLmpzb248L2E+CjIuIE9wZW4gPGI+T2J0YWluaXVtPC9iPiDihpIgPGk+SW1wb3J0L0V4cG9ydDwvaT4g4oaSIDxpPk9idGFpbml1bSBJbXBvcnQ8L2k+IHRvIGF1dG8tdHJhY2sgYWxsIDYgYXBwcyBkaXJlY3RseSBmcm9tIEdpdEh1YiBSZWxlYXNlcy4KCjxiPkxpbmtzOjwvYj4gPGEgaHJlZj0iaHR0cHM6Ly9naXRodWIuY29tL2Zvc3NyZXZpdmUiPlJlbGVhc2UgSHViPC9hPiB8IDxhIGhyZWY9Imh0dHBzOi8vdC5tZS9mb3NzcmV2aXZlLzMiPlJlbGVhc2VzIFRvcGljPC9hPiB8IDxjb2RlPmZvc3NyZXZpdmVAcHJvdG9uLm1lPC9jb2RlPg==").decode("utf-8")
+
+          def post(cid, tid=None):
+              payload = {
+                  "chat_id": cid,
+                  "text": guide_html,
+                  "parse_mode": "HTML",
+                  "disable_web_page_preview": "true",
+              }
+              if tid:
+                  payload["message_thread_id"] = tid
+              data = urllib.parse.urlencode(payload).encode("utf-8")
+              req = urllib.request.Request(
+                  f"https://api.telegram.org/bot{tok}/sendMessage",
+                  data=data,
+                  headers={"Content-Type": "application/x-www-form-urlencoded"},
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as r:
+                      obj = json.loads(r.read().decode("utf-8", errors="replace"))
+                      return bool(obj.get("ok")), f"http_{r.getcode()}"
+              except urllib.error.HTTPError as e:
+                  return False, f"http_{e.code}:{e.read().decode('utf-8', errors='replace')[:220]}"
+              except Exception as exc:
+                  return False, repr(exc)[:220]
+
+          ok, detail = post(chat, topic if topic else None)
+          print(f"GUIDE_POST_PRIMARY(topic={topic or 'General'}): ok={ok} detail={detail}")
+          if not ok and topic:
+              ok, detail = post(chat, None)
+              print(f"GUIDE_POST_GENERAL_FALLBACK: ok={ok} detail={detail}")
+          if not ok and owner:
+              ok, detail = post(owner, None)
+              print(f"GUIDE_POST_OWNER_DM_FALLBACK: ok={ok} detail={detail}")
+          print(f"GUIDE_POST_OK={ok}")
+          if not ok:
+              sys.exit(1)
