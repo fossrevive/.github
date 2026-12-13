@@ -14,10 +14,11 @@ Privacy-respecting, zero-telemetry, local-first Android tools built around clean
 | **Madhu DB Viewer** (Offline SQLite/Room Developer Inspector (Dev)) | `io.github.fossrevive.dbviewer` | Dev (`v0.1.0-dev`) | [universal](https://github.com/fossrevive/madhu-db-viewer/releases/download/v0.1.0-dev/madhu-db-viewer-v0.1.0-dev-b5668f8.apk) | [All Releases](https://github.com/fossrevive/madhu-db-viewer/releases) |
 | **Madhu Contract** (Shared Plugin IPC Contract) | `dev.madhu.contract` | Library (`0.1.x-dev`) | Library module (composite build) | [Repo](https://github.com/fossrevive/madhu-contract) |
 
-## Auto-Update via Obtainium (1-Tap Import)
+## Auto-Updates (F-Droid Repo & Obtainium — 1-Tap Setup Page)
 
-1. Download [`fossrevive-obtainium.json`](https://raw.githubusercontent.com/fossrevive/.github/main/fossrevive-obtainium.json).
-2. Open **Obtainium** -> **Import/Export** -> **Obtainium Import** and select the JSON file to track and update all 6 FOSSRevive Android APKs directly from GitHub Releases.
+- **F-Droid / Neo Store / Droid-ify:** Open the [**FOSSRevive F-Droid Add Page**](https://fossrevive.github.io/fdroid-repo/) and tap **+ Add to F-Droid / Neo Store** (or scan the QR).
+  - Repo URL: `https://fossrevive.github.io/fdroid-repo/repo` · Fingerprint: `342B1F28E7F7FF04F4550EF6032603E01D350E51BAC4F49771D453E9043C7E90`
+- **Obtainium:** Open the [**Obtainium Setup & Download Page**](https://fossrevive.github.io/fdroid-repo/#obtainium) for 1-tap app import or direct `.json` file download.
 
 ## Community, Releases & Feedback
 
